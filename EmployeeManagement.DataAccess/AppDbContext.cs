@@ -34,6 +34,8 @@ public class AppDbContext : DbContext
 
     public DbSet<Notification> Notifications => Set<Notification>();
 
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+
     public override int SaveChanges()
     {
         return SaveChanges(acceptAllChangesOnSuccess: true);

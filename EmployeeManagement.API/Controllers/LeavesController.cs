@@ -260,6 +260,16 @@ public class LeavesController : ControllerBase
             RelatedEntityId = leave.Id
         });
 
+        _dbContext.AuditLogs.Add(new AuditLog
+        {
+            UserId = User.GetRequiredUserId(),
+            Username = User.Identity?.Name ?? "Admin/Manager",
+            Action = $"Leave.{status}",
+            EntityName = "LeaveRequest",
+            EntityId = leave.Id,
+            Details = $"Leave #{leave.Id} {status.ToLowerInvariant()} for Employee #{leave.EmployeeId}."
+        });
+
         await _dbContext.SaveChangesAsync(cancellationToken);
     }
 }
