@@ -32,6 +32,8 @@ public class AppDbContext : DbContext
 
     public DbSet<Announcement> Announcements => Set<Announcement>();
 
+    public DbSet<Notification> Notifications => Set<Notification>();
+
     public override int SaveChanges()
     {
         return SaveChanges(acceptAllChangesOnSuccess: true);

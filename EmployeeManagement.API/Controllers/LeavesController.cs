@@ -1,10 +1,13 @@
 using System.ComponentModel.DataAnnotations;
 using EmployeeManagement.API.Extensions;
 using EmployeeManagement.BusinessLogic.Services.Contracts;
+using EmployeeManagement.DataAccess;
 using EmployeeManagement.Models.DTOs.Common;
 using EmployeeManagement.Models.DTOs.Leaves;
+using EmployeeManagement.Models.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace EmployeeManagement.API.Controllers;
@@ -15,10 +18,12 @@ namespace EmployeeManagement.API.Controllers;
 public class LeavesController : ControllerBase
 {
     private readonly ILeaveService _leaveService;
+    private readonly AppDbContext _dbContext;
 
-    public LeavesController(ILeaveService leaveService)
+    public LeavesController(ILeaveService leaveService, AppDbContext dbContext)
     {
         _leaveService = leaveService;
+        _dbContext = dbContext;
     }
 
     [HttpPost]
@@ -36,6 +41,8 @@ public class LeavesController : ControllerBase
             User.GetRequiredUserId(),
             request,
             cancellationToken);
+
+        await NotifyManagerOnLeaveAppliedAsync(created.Id, cancellationToken);
 
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
@@ -138,6 +145,8 @@ public class LeavesController : ControllerBase
             request,
             cancellationToken);
 
+        await NotifyEmployeeOnLeaveReviewedAsync(id, "Approved", cancellationToken);
+
         return Ok(updated);
     }
 
@@ -160,6 +169,8 @@ public class LeavesController : ControllerBase
             request,
             cancellationToken);
 
+        await NotifyEmployeeOnLeaveReviewedAsync(id, "Rejected", cancellationToken);
+
         return Ok(updated);
     }
 
@@ -181,5 +192,74 @@ public class LeavesController : ControllerBase
             cancellationToken);
 
         return Ok(updated);
+    }
+
+    private async Task NotifyManagerOnLeaveAppliedAsync(int leaveId, CancellationToken cancellationToken)
+    {
+        var leave = await _dbContext.LeaveRequests
+            .AsNoTracking()
+            .Include(l => l.Employee)
+            .FirstOrDefaultAsync(l => l.Id == leaveId, cancellationToken);
+
+        if (leave?.Employee?.ManagerId is null)
+        {
+            return;
+        }
+
+        var managerUserId = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.EmployeeId == leave.Employee.ManagerId && u.IsActive)
+            .Select(u => (int?)u.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (managerUserId is null)
+        {
+            return;
+        }
+
+        _dbContext.Notifications.Add(new Notification
+        {
+            UserId = managerUserId.Value,
+            Title = "New Leave Request",
+            Message = $"{leave.Employee.FirstName} {leave.Employee.LastName} applied for leave ({leave.StartDate:MMM d} - {leave.EndDate:MMM d}).",
+            Type = "Leave",
+            RelatedEntityId = leave.Id
+        });
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task NotifyEmployeeOnLeaveReviewedAsync(int leaveId, string status, CancellationToken cancellationToken)
+    {
+        var leave = await _dbContext.LeaveRequests
+            .AsNoTracking()
+            .FirstOrDefaultAsync(l => l.Id == leaveId, cancellationToken);
+
+        if (leave is null)
+        {
+            return;
+        }
+
+        var employeeUserId = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.EmployeeId == leave.EmployeeId && u.IsActive)
+            .Select(u => (int?)u.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (employeeUserId is null)
+        {
+            return;
+        }
+
+        _dbContext.Notifications.Add(new Notification
+        {
+            UserId = employeeUserId.Value,
+            Title = $"Leave Request {status}",
+            Message = $"Your leave request ({leave.StartDate:MMM d} - {leave.EndDate:MMM d}) has been {status.ToLowerInvariant()}.",
+            Type = "Leave",
+            RelatedEntityId = leave.Id
+        });
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
     }
 }
