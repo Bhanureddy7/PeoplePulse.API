@@ -36,6 +36,10 @@ public class AppDbContext : DbContext
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
+    public DbSet<SalaryStructure> SalaryStructures => Set<SalaryStructure>();
+
+    public DbSet<Payslip> Payslips => Set<Payslip>();
+
     public override int SaveChanges()
     {
         return SaveChanges(acceptAllChangesOnSuccess: true);
