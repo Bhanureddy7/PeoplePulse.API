@@ -28,6 +28,10 @@ public class AppDbContext : DbContext
 
     public DbSet<Attendance> Attendances => Set<Attendance>();
 
+    public DbSet<Holiday> Holidays => Set<Holiday>();
+
+    public DbSet<Announcement> Announcements => Set<Announcement>();
+
     public override int SaveChanges()
     {
         return SaveChanges(acceptAllChangesOnSuccess: true);
